@@ -11,6 +11,10 @@ import {
 
 // Define a type for the combined store
 type MessageStore = messageSlice & conversationSlice & authSlice;
+
+// How many of the latest messages go with each question, so a long chat
+// keeps the request (and the model's input) bounded.
+export const MAX_HISTORY_MESSAGES = 20;
 export interface messageSlice {
   messages: Message[];
   input: string;
@@ -64,6 +68,13 @@ export const createMessageSlice: StateCreator<
 
     performStateUpdate(set, userMessage, chatId, title);
 
+    // Send the conversation so far, ending with the new question, so the
+    // assistant can answer a follow-up. Leave out the empty placeholder of a
+    // reply that was stopped or failed before any text came.
+    const history = get()
+      .messages.filter((message) => message.content.trim() !== "")
+      .slice(-MAX_HISTORY_MESSAGES);
+
     const controller = new AbortController();
     set({ abortController: controller });
 
@@ -72,7 +83,7 @@ export const createMessageSlice: StateCreator<
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: [userMessage],
+          messages: history,
           mode
         }),
         signal: controller.signal,
